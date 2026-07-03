@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DUEL ZONE — 2 Player Games</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --p1: #ff3c3c;
+    --p2: #00e5ff;
+    --bg: #0a0a0f;
+    --card: #12121a;
+    --border: #2a2a3a;
+    --text: #e8e8f0;
+    --gold: #ffd700;
+    --glow1: rgba(255,60,60,0.4);
+    --glow2: rgba(0,229,255,0.4);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* SCANLINE overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* HOME SCREEN */
+  #home {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+  }
+
+  .logo {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: clamp(48px, 10vw, 100px);
+    letter-spacing: 4px;
+    background: linear-gradient(135deg, var(--p1) 0%, var(--gold) 50%, var(--p2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-align: center;
+    animation: logoPulse 3s ease-in-out infinite;
+    line-height: 1;
+  }
+
+  @keyframes logoPulse {
+    0%,100% { filter: drop-shadow(0 0 20px var(--glow1)); }
+    50% { filter: drop-shadow(0 0 40px var(--glow2)); }
+  }
+
+  .tagline {
+    font-size: 13px;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    color: #555;
+    margin: 10px 0 50px;
+  }
+
+  .players-badge {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 50px;
+    align-items: center;
+  }
+
+  .p-badge {
+    padding: 6px 18px;
+    border-radius: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3px;
+  }
+  .p-badge.p1 { background: var(--p1); color: #fff; box-shadow: 0 0 20px var(--glow1); }
+  .p-badge.p2 { background: var(--p2); color: #000; box-shadow: 0 0 20px var(--glow2); }
+  .vs { font-family: 'Black Han Sans', sans-serif; font-size: 22px; color: var(--gold); }
+
+  .games-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 24px;
+    max-width: 900px;
+    width: 100%;
+  }
+
+  .game-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 30px 24px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .game-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 4px; height: 100%;
+    background: var(--p1);
+    transition: width 0.25s ease;
+  }
+
+  .game-card:nth-child(even)::before { background: var(--p2); }
+
+  .game-card:hover {
+    transform: translateY(-4px);
+    border-color: #444;
+  }
+
+  .game-card:hover::before { width: 100%; opacity: 0.06; }
+
+  .game-icon {
+    font-size: 44px;
+    margin-bottom: 14px;
+    display: block;
+  }
+
+  .game-title {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 22px;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+  }
+
+  .game-card:nth-child(odd) .game-title { color: var(--p1); }
+  .game-card:nth-child(even) .game-title { color: var(--p2); }
+
+  .game-desc {
+    font-size: 12px;
+    color: #888;
+    line-height: 1.6;
+  }
+
+  .play-btn {
+    display: inline-block;
+    margin-top: 18px;
+    padding: 8px 20px;
+    border: 1px solid currentColor;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: transparent;
+  }
+
+  .game-card:nth-child(odd) .play-btn { color: var(--p1); }
+  .game-card:nth-child(even) .play-btn { color: var(--p2); }
+  .game-card:hover .play-btn { background: currentColor; color: var(--bg); }
+
+  /* GAME SCREENS */
+  .game-screen {
+    display: none;
+    min-height: 100vh;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+  }
+
+  .game-screen.active { display: flex; }
+
+  .game-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 900px;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .game-header-title {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 28px;
+    letter-spacing: 3px;
+    background: linear-gradient(90deg, var(--p1), var(--p2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .back-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: #888;
+    padding: 8px 16px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .back-btn:hover { border-color: var(--p1); color: var(--p1); }
+
+  .score-bar {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+
+  .score-box {
+    padding: 8px 20px;
+    border-radius: 2px;
+    font-weight: 700;
+    font-size: 16px;
+    min-width: 80px;
+    text-align: center;
+  }
+
+  .score-box.p1 { background: rgba(255,60,60,0.15); border: 1px solid var(--p1); color: var(--p1); }
+  .score-box.p2 { background: rgba(0,229,255,0.15); border: 1px solid var(--p2); color: var(--p2); }
+
+  .turn-indicator {
+    font-size: 12px;
+    letter-spacing: 2px;
+    padding: 6px 14px;
+    border-radius: 2px;
+    text-transform: uppercase;
+  }
+
+  .turn-indicator.p1-turn { background: rgba(255,60,60,0.2); color: var(--p1); }
+  .turn-indicator.p2-turn { background: rgba(0,229,255,0.2); color: var(--p2); }
+
+  .msg {
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: var(--gold);
+    min-height: 24px;
+    text-align: center;
+    margin-bottom: 14px;
+    font-weight: 700;
+  }
+
+  .reset-btn {
+    margin-top: 16px;
+    background: transparent;
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    padding: 8px 24px;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 3px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .reset-btn:hover { background: var(--gold); color: var(--bg); }
+
+  /* ====== TIC TAC TOE ====== */
+  #ttt-board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    width: min(360px, 90vw);
+  }
+
+  .ttt-cell {
+    aspect-ratio: 1;
+    background: var(--card);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 52px;
+    cursor: pointer;
+    transition: all 0.15s;
+    border-radius: 4px;
+  }
+
+  .ttt-cell:hover:not(.taken) { border-color: #444; background: #1a1a25; }
+  .ttt-cell.X { color: var(--p1); text-shadow: 0 0 20px var(--glow1); }
+  .ttt-cell.O { color: var(--p2); text-shadow: 0 0 20px var(--glow2); }
+  .ttt-cell.win-cell { background: rgba(255,215,0,0.1); border-color: var(--gold); }
+
+  /* ====== CONNECT FOUR ====== */
+  #c4-board {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    background: #1a2a4a;
+    padding: 12px;
+    border-radius: 6px;
+    border: 2px solid #2a4a8a;
+    width: min(500px, 95vw);
+  }
+
+  .c4-cell {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--bg);
+    cursor: pointer;
+    transition: background 0.2s;
+    border: 2px solid #0a1a3a;
+  }
+
+  .c4-cell.p1 { background: var(--p1); box-shadow: 0 0 10px var(--glow1); }
+  .c4-cell.p2 { background: var(--p2); box-shadow: 0 0 10px var(--glow2); }
+  .c4-cell.win-cell { animation: winPulse 0.6s ease infinite alternate; }
+
+  @keyframes winPulse {
+    from { box-shadow: 0 0 8px var(--gold); }
+    to { box-shadow: 0 0 24px var(--gold); border-color: var(--gold); }
+  }
+
+  .c4-col-btn {
+    background: transparent;
+    border: none;
+    color: #555;
+    font-size: 18px;
+    cursor: pointer;
+    padding: 4px;
+    transition: color 0.2s;
+    font-family: 'Space Mono', monospace;
+  }
+  .c4-col-btn:hover { color: var(--gold); }
+
+  .c4-top {
+    display: flex;
+    gap: 6px;
+    width: min(500px, 95vw);
+    padding: 0 12px;
+    margin-bottom: 4px;
+    justify-content: space-around;
+  }
+
+  /* ====== SNAKE (SINGLE INSTANCE, ALTERNATING) ====== */
+  #snake-canvas {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    image-rendering: pixelated;
+    max-width: 95vw;
+  }
+
+  .snake-controls {
+    display: grid;
+    grid-template-columns: repeat(3, 48px);
+    grid-template-rows: repeat(2, 48px);
+    gap: 6px;
+    margin-top: 14px;
+  }
+
+  .ctrl-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 18px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ctrl-btn:hover { border-color: var(--gold); background: rgba(255,215,0,0.1); }
+
+  /* ====== ROCK PAPER SCISSORS ====== */
+  .rps-arena {
+    display: flex;
+    gap: 40px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    max-width: 700px;
+  }
+
+  .rps-player {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    flex: 1;
+    min-width: 200px;
+  }
+
+  .rps-name {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 18px;
+    letter-spacing: 3px;
+  }
+
+  .rps-choice-display {
+    font-size: 72px;
+    height: 100px;
+    display: flex;
+    align-items: center;
+    filter: drop-shadow(0 0 16px rgba(255,215,0,0.4));
+    transition: all 0.3s;
+  }
+
+  .rps-buttons {
+    display: flex;
+    gap: 10px;
+  }
+
+  .rps-btn {
+    font-size: 32px;
+    padding: 12px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .rps-btn:hover { transform: scale(1.15); border-color: var(--gold); }
+  .rps-btn.selected { border-color: var(--gold); background: rgba(255,215,0,0.15); transform: scale(1.1); }
+
+  .rps-vs { font-family: 'Black Han Sans', sans-serif; font-size: 36px; color: #333; }
+
+  /* ====== PONG ====== */
+  #pong-canvas {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    max-width: 95vw;
+  }
+
+  .pong-keys {
+    display: flex;
+    justify-content: space-between;
+    width: min(600px, 95vw);
+    font-size: 11px;
+    color: #555;
+    letter-spacing: 1px;
+    margin-top: 10px;
+  }
+
+  /* ====== WORD DUEL ====== */
+  .word-game {
+    width: 100%;
+    max-width: 700px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .word-prompt {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 32px;
+    letter-spacing: 6px;
+    color: var(--gold);
+    text-align: center;
+  }
+
+  .word-category {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: #555;
+    text-transform: uppercase;
+  }
+
+  .word-input-row {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .word-input {
+    flex: 1;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 16px;
+    padding: 12px 16px;
+    outline: none;
+    border-radius: 2px;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    transition: border-color 0.2s;
+  }
+
+  .word-input:focus { border-color: var(--gold); }
+
+  .word-submit {
+    background: var(--gold);
+    color: var(--bg);
+    border: none;
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 14px;
+    letter-spacing: 2px;
+    padding: 12px 20px;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.2s;
+  }
+
+  .word-submit:hover { transform: scale(1.04); }
+
+  .word-history {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px;
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .word-entry {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .word-entry .by-p1 { color: var(--p1); }
+  .word-entry .by-p2 { color: var(--p2); }
+
+  .word-timer {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 48px;
+    letter-spacing: 2px;
+    transition: color 0.3s;
+  }
+
+  .word-timer.urgent { color: var(--p1); animation: urgentBlink 0.5s ease infinite alternate; }
+
+  @keyframes urgentBlink {
+    from { opacity: 1; }
+    to { opacity: 0.3; }
+  }
+
+  /* GENERAL UTILITIES */
+  .flex-center { display: flex; align-items: center; justify-content: center; }
+  .mt16 { margin-top: 16px; }
+
+  .label {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #555;
+    margin-bottom: 6px;
+  }
+
+  @media (max-width: 500px) {
+    .rps-arena { gap: 16px; }
+    .rps-player { min-width: 140px; }
+    .rps-choice-display { font-size: 52px; height: 70px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div id="home">
+  <div class="logo">DUEL ZONE</div>
+  <div class="tagline">2 Player Offline Games</div>
+  <div class="players-badge">
+    <span class="p-badge p1">Player 1</span>
+    <span class="vs">VS</span>
+    <span class="p-badge p2">Player 2</span>
+  </div>
+  <div class="games-grid">
+    <div class="game-card" onclick="openGame('ttt')">
+      <span class="game-icon">⚔️</span>
+      <div class="game-title">TIC-TAC-TOE</div>
+      <div class="game-desc">Classic 3×3 grid showdown. Get three in a row before your rival.</div>
+      <button class="play-btn">Play Now</button>
+    </div>
+    <div class="game-card" onclick="openGame('c4')">
+      <span class="game-icon">🔴</span>
+      <div class="game-title">CONNECT FOUR</div>
+      <div class="game-desc">Drop your discs, link four of your color — horizontally, vertically, or diagonally.</div>
+      <button class="play-btn">Play Now</button>
+    </div>
+    <div class="game-card" onclick="openGame('rps')">
+      <span class="game-icon">✊</span>
+      <div class="game-title">ROCK PAPER SCISSORS</div>
+      <div class="game-desc">Best of 5 rounds. Choose secretly, reveal simultaneously. No peeking!</div>
+      <button class="play-btn">Play Now</button>
+    </div>
+    <div class="game-card" onclick="openGame('pong')">
+      <span class="game-icon">🏓</span>
+      <div class="game-title">PONG</div>
+      <div class="game-desc">P1: W/S keys | P2: ↑/↓ arrows. First to 7 wins the match.</div>
+      <button class="play-btn">Play Now</button>
+    </div>
+    <div class="game-card" onclick="openGame('word')">
+      <span class="game-icon">💬</span>
+      <div class="game-title">WORD CHAIN DUEL</div>
+      <div class="game-desc">Take turns building a word chain. Each word must start with the last letter. No repeats!</div>
+      <button class="play-btn">Play Now</button>
+    </div>
+    <div class="game-card" onclick="openGame('snake')">
+      <span class="game-icon">🐍</span>
+      <div class="game-title">SNAKE DUEL</div>
+      <div class="game-desc">Take turns playing Snake. Whoever scores highest wins the round. Best of 3!</div>
+      <button class="play-btn">Play Now</button>
+    </div>
+  </div>
+</div>
+
+<!-- TIC TAC TOE -->
+<div id="ttt" class="game-screen">
+  <div class="game-header" style="max-width:500px">
+    <button class="back-btn" onclick="goHome()">← BACK</button>
+    <div class="game-header-title">TIC-TAC-TOE</div>
+    <div></div>
+  </div>
+  <div class="score-bar">
+    <div class="score-box p1" id="ttt-s1">P1: 0</div>
+    <div class="score-box p2" id="ttt-s2">P2: 0</div>
+    <div class="turn-indicator p1-turn" id="ttt-turn">P1's TURN (X)</div>
+  </div>
+  <div class="msg" id="ttt-msg"></div>
+  <div id="ttt-board"></div>
+  <button class="reset-btn" onclick="tttReset()">NEW ROUND</button>
+</div>
+
+<!-- CONNECT FOUR -->
+<div id="c4" class="game-screen">
+  <div class="game-header">
+    <button class="back-btn" onclick="goHome()">← BACK</button>
+    <div class="game-header-title">CONNECT FOUR</div>
+    <div></div>
+  </div>
+  <div class="score-bar">
+    <div class="score-box p1" id="c4-s1">P1: 0</div>
+    <div class="score-box p2" id="c4-s2">P2: 0</div>
+    <div class="turn-indicator p1-turn" id="c4-turn">P1's TURN</div>
+  </div>
+  <div class="msg" id="c4-msg"></div>
+  <div id="c4-top" class="c4-top"></div>
+  <div id="c4-board"></div>
+  <button class="reset-btn" onclick="c4Reset()">NEW ROUND</button>
+</div>
+
+<!-- RPS -->
+<div id="rps" class="game-screen">
+  <div class="game-header">
+    <button class="back-btn" onclick="goHome()">← BACK</button>
+    <div class="game-header-title">ROCK PAPER SCISSORS</div>
+    <div></div>
+  </div>
+  <div class="score-bar">
+    <div class="score-box p1" id="rps-s1">P1: 0</div>
+    <div class="score-box p2" id="rps-s2">P2: 0</div>
+    <div style="font-size:12px;color:#555" id="rps-round">Round 1 of 5</div>
+  </div>
+  <div class="msg" id="rps-msg">Player 1 — make your choice (Player 2, look away!)</div>
+  <div class="rps-arena" id="rps-arena">
+    <div class="rps-player" id="rps-p1-panel">
+      <div class="rps-name" style="color:var(--p1)">PLAYER 1</div>
+      <div class="rps-choice-display" id="rps-disp1">❓</div>
+      <div class="rps-buttons">
+        <button class="rps-btn" onclick="rpsChoose(0,'R')">✊</button>
+        <button class="rps-btn" onclick="rpsChoose(0,'P')">🖐️</button>
+        <button class="rps-btn" onclick="rpsChoose(0,'S')">✌️</button>
+      </div>
+    </div>
+    <div class="rps-vs">VS</div>
+    <div class="rps-player" id="rps-p2-panel">
+      <div class="rps-name" style="color:var(--p2)">PLAYER 2</div>
+      <div class="rps-choice-display" id="rps-disp2">❓</div>
+      <div class="rps-buttons">
+        <button class="rps-btn" onclick="rpsChoose(1,'R')">✊</button>
+        <button class="rps-btn" onclick="rpsChoose(1,'P')">🖐️</button>
+        <button class="rps-btn" onclick="rpsChoose(1,'S')">✌️</button>
+      </div>
+    </div>
+  </div>
+  <button class="reset-btn" onclick="rpsReset()">NEW MATCH</button>
+</div>
+
+<!-- PONG -->
+<div id="pong" class="game-screen">
+  <div class="game-header">
+    <button class="back-btn" onclick="goHome(); stopPong()">← BACK</button>
+    <div class="game-header-title">PONG</div>
+    <div></div>
+  </div>
+  <div class="msg" id="pong-msg">Press SPACE to start!</div>
+  <canvas id="pong-canvas" width="600" height="360"></canvas>
+  <div class="pong-keys">
+    <span>P1: W (up) / S (down)</span>
+    <span>P2: ↑ (up) / ↓ (down)</span>
+  </div>
+  <button class="reset-btn" onclick="pongReset()">RESTART</button>
+</div>
+
+<!-- WORD CHAIN -->
+<div id="word" class="game-screen">
+  <div class="game-header">
+    <button class="back-btn" onclick="goHome()">← BACK</button>
+    <div class="game-header-title">WORD CHAIN DUEL</div>
+    <div></div>
+  </div>
+  <div class="score-bar">
+    <div class="score-box p1" id="word-s1">P1: 0</div>
+    <div class="score-box p2" id="word-s2">P2: 0</div>
+    <div class="turn-indicator p1-turn" id="word-turn">P1's TURN</div>
+  </div>
+  <div class="word-game">
+    <div class="word-category">Last letter rule • No repeats • 15 seconds per turn</div>
+    <div class="word-timer" id="word-timer">15</div>
+    <div class="word-prompt" id="word-prompt">Start with any word!</div>
+    <div class="msg" id="word-msg"></div>
+    <div class="word-input-row">
+      <input class="word-input" id="word-input" type="text" placeholder="TYPE YOUR WORD..." maxlength="30" onkeydown="if(event.key==='Enter')wordSubmit()"/>
+      <button class="word-submit" onclick="wordSubmit()">GO</button>
+    </div>
+    <div class="label">Word History</div>
+    <div class="word-history" id="word-history"></div>
+  </div>
+  <button class="reset-btn" onclick="wordReset()">NEW GAME</button>
+</div>
+
+<!-- SNAKE -->
+<div id="snake" class="game-screen">
+  <div class="game-header">
+    <button class="back-btn" onclick="goHome(); stopSnake()">← BACK</button>
+    <div class="game-header-title">SNAKE DUEL</div>
+    <div></div>
+  </div>
+  <div class="score-bar">
+    <div class="score-box p1" id="snake-s1">P1 Best: 0</div>
+    <div class="score-box p2" id="snake-s2">P2 Best: 0</div>
+    <div class="score-box" id="snake-whose" style="border-color:var(--gold);color:var(--gold)">Round 1 — P1's Turn</div>
+  </div>
+  <div class="msg" id="snake-msg">P1: Use Arrow Keys. Press ↑ to Start!</div>
+  <canvas id="snake-canvas" width="400" height="400"></canvas>
+  <button class="reset-btn" onclick="snakeReset()">NEW MATCH</button>
+</div>
+
+<script>
+/* =========================================================
+   NAVIGATION
+   ========================================================= */
+let currentGame = null;
+
+function openGame(id) {
+  document.getElementById('home').style.display = 'none';
+  document.getElementById(id).classList.add('active');
+  currentGame = id;
+  if (id === 'ttt') tttInit();
+  if (id === 'c4') c4Init();
+  if (id === 'rps') rpsReset();
+  if (id === 'pong') pongInit();
+  if (id === 'word') wordInit();
+  if (id === 'snake') snakeInit();
+}
+
+function goHome() {
+  if (currentGame) {
+    document.getElementById(currentGame).classList.remove('active');
+    currentGame = null;
+  }
+  document.getElementById('home').style.display = 'flex';
+}
+
+/* =========================================================
+   TIC TAC TOE
+   ========================================================= */
+let tttBoard, tttPlayer, tttScores = [0,0], tttOver;
+
+function tttInit() {
+  tttBoard = Array(9).fill('');
+  tttPlayer = 0;
+  tttOver = false;
+  document.getElementById('ttt-msg').textContent = '';
+  const bd = document.getElementById('ttt-board');
+  bd.innerHTML = '';
+  for (let i = 0; i < 9; i++) {
+    const c = document.createElement('div');
+    c.className = 'ttt-cell';
+    c.onclick = () => tttClick(i);
+    bd.appendChild(c);
+  }
+  tttUpdateTurn();
+}
+
+function tttClick(i) {
+  if (tttOver || tttBoard[i]) return;
+  tttBoard[i] = tttPlayer === 0 ? 'X' : 'O';
+  const cells = document.querySelectorAll('.ttt-cell');
+  cells[i].textContent = tttBoard[i];
+  cells[i].classList.add(tttBoard[i], 'taken');
+  const win = tttCheck();
+  if (win) {
+    tttOver = true;
+    tttScores[tttPlayer]++;
+    win.forEach(idx => cells[idx].classList.add('win-cell'));
+    document.getElementById('ttt-msg').textContent = `🏆 Player ${tttPlayer+1} WINS!`;
+    document.getElementById(`ttt-s${tttPlayer+1}`).textContent = `P${tttPlayer+1}: ${tttScores[tttPlayer]}`;
+    document.getElementById('ttt-turn').textContent = '';
+  } else if (!tttBoard.includes('')) {
+    tttOver = true;
+    document.getElementById('ttt-msg').textContent = '🤝 DRAW!';
+  } else {
+    tttPlayer = 1 - tttPlayer;
+    tttUpdateTurn();
+  }
+}
+
+function tttUpdateTurn() {
+  const t = document.getElementById('ttt-turn');
+  t.textContent = tttPlayer === 0 ? "P1's TURN (X)" : "P2's TURN (O)";
+  t.className = 'turn-indicator ' + (tttPlayer === 0 ? 'p1-turn' : 'p2-turn');
+}
+
+function tttCheck() {
+  const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const b = tttBoard, p = tttPlayer === 0 ? 'X' : 'O';
+  for (const [a,c,d] of lines) {
+    if (b[a] === p && b[c] === p && b[d] === p) return [a,c,d];
+  }
+  return null;
+}
+
+function tttReset() { tttInit(); }
+
+/* =========================================================
+   CONNECT FOUR
+   ========================================================= */
+const C4R = 6, C4C = 7;
+let c4Board, c4Player, c4Scores = [0,0], c4Over;
+
+function c4Init() {
+  c4Board = Array.from({length: C4R}, () => Array(C4C).fill(0));
+  c4Player = 1;
+  c4Over = false;
+  document.getElementById('c4-msg').textContent = '';
+  c4Render();
+  c4UpdateTurn();
+}
+
+function c4Render() {
+  const bd = document.getElementById('c4-board');
+  bd.innerHTML = '';
+  const top = document.getElementById('c4-top');
+  top.innerHTML = '';
+  for (let col = 0; col < C4C; col++) {
+    const btn = document.createElement('button');
+    btn.className = 'c4-col-btn';
+    btn.textContent = '▼';
+    btn.style.flex = '1';
+    btn.onclick = () => c4Drop(col);
+    top.appendChild(btn);
+  }
+  for (let r = 0; r < C4R; r++) {
+    for (let c = 0; c < C4C; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'c4-cell';
+      cell.id = `c4-${r}-${c}`;
+      if (c4Board[r][c] === 1) cell.classList.add('p1');
+      if (c4Board[r][c] === 2) cell.classList.add('p2');
+      cell.onclick = () => c4Drop(c);
+      bd.appendChild(cell);
+    }
+  }
+}
+
+function c4Drop(col) {
+  if (c4Over) return;
+  for (let r = C4R - 1; r >= 0; r--) {
+    if (!c4Board[r][col]) {
+      c4Board[r][col] = c4Player;
+      c4Render();
+      const win = c4Check(r, col);
+      if (win) {
+        c4Over = true;
+        win.forEach(([wr, wc]) => document.getElementById(`c4-${wr}-${wc}`).classList.add('win-cell'));
+        c4Scores[c4Player-1]++;
+        document.getElementById(`c4-s${c4Player}`).textContent = `P${c4Player}: ${c4Scores[c4Player-1]}`;
+        document.getElementById('c4-msg').textContent = `🏆 Player ${c4Player} WINS!`;
+        document.getElementById('c4-turn').textContent = '';
+        return;
+      }
+      if (c4Board[0].every(v => v)) {
+        c4Over = true;
+        document.getElementById('c4-msg').textContent = '🤝 DRAW!';
+        return;
+      }
+      c4Player = c4Player === 1 ? 2 : 1;
+      c4UpdateTurn();
+      return;
+    }
+  }
+}
+
+function c4Check(r, c) {
+  const p = c4Player;
+  const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+  for (const [dr, dc] of dirs) {
+    let cells = [[r,c]];
+    for (let d of [1,-1]) {
+      let nr = r + dr*d, nc = c + dc*d;
+      while (nr>=0 && nr<C4R && nc>=0 && nc<C4C && c4Board[nr][nc]===p) {
+        cells.push([nr,nc]);
+        nr += dr*d; nc += dc*d;
+      }
+    }
+    if (cells.length >= 4) return cells;
+  }
+  return null;
+}
+
+function c4UpdateTurn() {
+  const t = document.getElementById('c4-turn');
+  t.textContent = `P${c4Player}'s TURN`;
+  t.className = 'turn-indicator ' + (c4Player === 1 ? 'p1-turn' : 'p2-turn');
+}
+
+function c4Reset() { c4Init(); }
+
+/* =========================================================
+   ROCK PAPER SCISSORS
+   ========================================================= */
+let rpsScores = [0,0], rpsChoices = [null, null], rpsRound = 1, rpsTurn = 0, rpsTotal = 5;
+
+function rpsReset() {
+  rpsScores = [0,0]; rpsChoices = [null,null]; rpsRound = 1; rpsTurn = 0;
+  document.getElementById('rps-s1').textContent = 'P1: 0';
+  document.getElementById('rps-s2').textContent = 'P2: 0';
+  document.getElementById('rps-disp1').textContent = '❓';
+  document.getElementById('rps-disp2').textContent = '❓';
+  document.getElementById('rps-round').textContent = `Round 1 of ${rpsTotal}`;
+  document.getElementById('rps-msg').textContent = 'Player 1 — make your choice (Player 2, look away!)';
+  document.querySelectorAll('.rps-btn').forEach(b => b.classList.remove('selected'));
+  document.querySelectorAll('#rps-p1-panel .rps-btn').forEach(b => b.style.display = '');
+  document.querySelectorAll('#rps-p2-panel .rps-btn').forEach(b => b.style.display = '');
+}
+
+const rpsEmoji = {R:'✊', P:'🖐️', S:'✌️'};
+
+function rpsChoose(player, choice) {
+  if (player !== rpsTurn) return;
+  rpsChoices[player] = choice;
+  document.querySelectorAll(`#rps-p${player+1}-panel .rps-btn`).forEach(b => b.classList.remove('selected'));
+  event.target.classList.add('selected');
+
+  if (rpsTurn === 0) {
+    document.getElementById('rps-disp1').textContent = '🔒';
+    document.getElementById('rps-msg').textContent = 'P1 has chosen! Player 2 — now you pick!';
+    rpsTurn = 1;
+  } else {
+    rpsReveal();
+  }
+}
+
+function rpsReveal() {
+  const [a, b] = rpsChoices;
+  document.getElementById('rps-disp1').textContent = rpsEmoji[a];
+  document.getElementById('rps-disp2').textContent = rpsEmoji[b];
+  let result;
+  if (a === b) { result = 'draw'; }
+  else if ((a==='R'&&b==='S') || (a==='S'&&b==='P') || (a==='P'&&b==='R')) { result = 'p1'; }
+  else { result = 'p2'; }
+
+  if (result === 'p1') { rpsScores[0]++; document.getElementById('rps-msg').textContent = '🏆 Player 1 wins this round!'; }
+  else if (result === 'p2') { rpsScores[1]++; document.getElementById('rps-msg').textContent = '🏆 Player 2 wins this round!'; }
+  else { document.getElementById('rps-msg').textContent = '🤝 DRAW round!'; }
+
+  document.getElementById('rps-s1').textContent = `P1: ${rpsScores[0]}`;
+  document.getElementById('rps-s2').textContent = `P2: ${rpsScores[1]}`;
+
+  rpsRound++;
+  const needed = Math.ceil(rpsTotal/2);
+  if (rpsScores[0] >= needed || rpsScores[1] >= needed || rpsRound > rpsTotal) {
+    const winner = rpsScores[0] > rpsScores[1] ? 'Player 1' : rpsScores[1] > rpsScores[0] ? 'Player 2' : null;
+    document.getElementById('rps-msg').textContent = winner ? `🎉 ${winner} WINS THE MATCH!` : '🤝 MATCH DRAW!';
+    document.getElementById('rps-round').textContent = 'Match Over';
+    document.querySelectorAll('.rps-btn').forEach(b => b.style.display = 'none');
+  } else {
+    setTimeout(() => {
+      document.getElementById('rps-round').textContent = `Round ${rpsRound} of ${rpsTotal}`;
+      document.getElementById('rps-disp1').textContent = '❓';
+      document.getElementById('rps-disp2').textContent = '❓';
+      document.getElementById('rps-msg').textContent = 'Player 1 — make your choice!';
+      rpsChoices = [null, null]; rpsTurn = 0;
+      document.querySelectorAll('.rps-btn').forEach(b => b.classList.remove('selected'));
+    }, 1800);
+  }
+}
+
+/* =========================================================
+   PONG
+   ========================================================= */
+let pongRAF, pongRunning = false, pongReady = false;
+const PW = 600, PH = 360, PAD_H = 70, PAD_W = 10, BALL_S = 10;
+let pongState;
+
+function pongInit() {
+  pongReset();
+  document.addEventListener('keydown', pongKey);
+}
+
+function pongReset() {
+  stopPong();
+  pongReady = false;
+  pongRunning = false;
+  pongState = {
+    p1y: PH/2 - PAD_H/2, p2y: PH/2 - PAD_H/2,
+    bx: PW/2, by: PH/2,
+    vx: 4 * (Math.random() > 0.5 ? 1 : -1),
+    vy: 3 * (Math.random() > 0.5 ? 1 : -1),
+    s1: 0, s2: 0,
+    keys: {}
+  };
+  document.getElementById('pong-msg').textContent = 'Press SPACE to start!';
+  pongDraw();
+}
+
+function stopPong() {
+  pongRunning = false;
+  if (pongRAF) { cancelAnimationFrame(pongRAF); pongRAF = null; }
+  document.removeEventListener('keydown', pongKey);
+  document.removeEventListener('keyup', pongKeyUp);
+}
+
+function pongKey(e) {
+  const s = pongState;
+  if (e.code === 'Space' && !pongRunning) {
+    pongRunning = true;
+    pongReady = true;
+    document.getElementById('pong-msg').textContent = '';
+    document.addEventListener('keyup', pongKeyUp);
+    pongLoop();
+  }
+  s.keys[e.code] = true;
+  if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+}
+
+function pongKeyUp(e) { pongState.keys[e.code] = false; }
+
+function pongLoop() {
+  if (!pongRunning) return;
+  const s = pongState;
+  const spd = 5;
+  if (s.keys['KeyW']) s.p1y = Math.max(0, s.p1y - spd);
+  if (s.keys['KeyS']) s.p1y = Math.min(PH - PAD_H, s.p1y + spd);
+  if (s.keys['ArrowUp']) s.p2y = Math.max(0, s.p2y - spd);
+  if (s.keys['ArrowDown']) s.p2y = Math.min(PH - PAD_H, s.p2y + spd);
+
+  s.bx += s.vx; s.by += s.vy;
+  if (s.by <= 0 || s.by >= PH - BALL_S) s.vy *= -1;
+
+  // P1 paddle
+  if (s.bx <= 30 && s.by + BALL_S >= s.p1y && s.by <= s.p1y + PAD_H) {
+    s.vx = Math.abs(s.vx) * 1.05;
+    const rel = (s.by + BALL_S/2 - (s.p1y + PAD_H/2)) / (PAD_H/2);
+    s.vy = rel * 5;
+  }
+  // P2 paddle
+  if (s.bx >= PW - 30 - BALL_S && s.by + BALL_S >= s.p2y && s.by <= s.p2y + PAD_H) {
+    s.vx = -Math.abs(s.vx) * 1.05;
+    const rel = (s.by + BALL_S/2 - (s.p2y + PAD_H/2)) / (PAD_H/2);
+    s.vy = rel * 5;
+  }
+
+  // Clamp speed
+  const maxSpd = 14;
+  const spd2 = Math.sqrt(s.vx*s.vx + s.vy*s.vy);
+  if (spd2 > maxSpd) { s.vx = s.vx/spd2*maxSpd; s.vy = s.vy/spd2*maxSpd; }
+
+  if (s.bx < 0) {
+    s.s2++; pongScore(s);
+    return;
+  }
+  if (s.bx > PW) {
+    s.s1++; pongScore(s);
+    return;
+  }
+
+  pongDraw();
+  pongRAF = requestAnimationFrame(pongLoop);
+}
+
+function pongScore(s) {
+  pongRunning = false;
+  pongDraw();
+  if (s.s1 >= 7 || s.s2 >= 7) {
+    const w = s.s1 >= 7 ? 'Player 1' : 'Player 2';
+    document.getElementById('pong-msg').textContent = `🏆 ${w} WINS THE MATCH!`;
+  } else {
+    document.getElementById('pong-msg').textContent = `Score: ${s.s1} - ${s.s2}. Press SPACE to continue!`;
+    s.bx = PW/2; s.by = PH/2;
+    s.vx = 4 * (Math.random() > 0.5 ? 1 : -1);
+    s.vy = 3 * (Math.random() > 0.5 ? 1 : -1);
+    document.addEventListener('keydown', function once(e) {
+      if (e.code === 'Space') {
+        pongRunning = true;
+        document.getElementById('pong-msg').textContent = '';
+        document.removeEventListener('keydown', once);
+        pongLoop();
+      }
+    });
+  }
+}
+
+function pongDraw() {
+  const canvas = document.getElementById('pong-canvas');
+  const ctx = canvas.getContext('2d');
+  const s = pongState || {p1y:PH/2-PAD_H/2, p2y:PH/2-PAD_H/2, bx:PW/2, by:PH/2, s1:0, s2:0};
+
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0,0,PW,PH);
+
+  // Center line
+  ctx.setLineDash([10,10]);
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(PW/2,0); ctx.lineTo(PW/2,PH); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Scores
+  ctx.font = 'bold 36px "Space Mono"';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,60,60,0.4)';
+  ctx.fillText(s.s1, PW/2 - 80, 50);
+  ctx.fillStyle = 'rgba(0,229,255,0.4)';
+  ctx.fillText(s.s2, PW/2 + 80, 50);
+
+  // Paddles
+  const grad1 = ctx.createLinearGradient(0,0,PAD_W,0);
+  grad1.addColorStop(0,'#ff3c3c'); grad1.addColorStop(1,'#ff7070');
+  ctx.fillStyle = grad1;
+  ctx.shadowColor = '#ff3c3c'; ctx.shadowBlur = 10;
+  ctx.fillRect(20, s.p1y, PAD_W, PAD_H);
+
+  const grad2 = ctx.createLinearGradient(0,0,PAD_W,0);
+  grad2.addColorStop(0,'#00b5cc'); grad2.addColorStop(1,'#00e5ff');
+  ctx.fillStyle = grad2;
+  ctx.shadowColor = '#00e5ff';
+  ctx.fillRect(PW - 30, s.p2y, PAD_W, PAD_H);
+
+  // Ball
+  ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 16;
+  ctx.fillStyle = '#ffd700';
+  ctx.fillRect(s.bx, s.by, BALL_S, BALL_S);
+  ctx.shadowBlur = 0;
+}
+
+/* =========================================================
+   WORD CHAIN DUEL
+   ========================================================= */
+let wordPlayer = 0, wordScores = [0,0], wordHistory = [], wordTimerVal, wordTimerInterval, wordLastLetter = '', wordGameOver;
+
+function wordInit() {
+  wordPlayer = 0; wordScores = [0,0]; wordHistory = [];
+  wordLastLetter = ''; wordTimerVal = 15; wordGameOver = false;
+  document.getElementById('word-s1').textContent = 'P1: 0';
+  document.getElementById('word-s2').textContent = 'P2: 0';
+  document.getElementById('word-history').innerHTML = '';
+  document.getElementById('word-prompt').textContent = 'Start with any word!';
+  document.getElementById('word-msg').textContent = '';
+  document.getElementById('word-input').value = '';
+  wordUpdateTurn();
+  wordStartTimer();
+}
+
+function wordStartTimer() {
+  clearInterval(wordTimerInterval);
+  wordTimerVal = 15;
+  const el = document.getElementById('word-timer');
+  el.textContent = wordTimerVal;
+  el.className = 'word-timer';
+  wordTimerInterval = setInterval(() => {
+    wordTimerVal--;
+    el.textContent = wordTimerVal;
+    if (wordTimerVal <= 5) el.className = 'word-timer urgent';
+    if (wordTimerVal <= 0) {
+      clearInterval(wordTimerInterval);
+      wordFail('Time\'s up!');
+    }
+  }, 1000);
+}
+
+function wordSubmit() {
+  if (wordGameOver) return;
+  const inp = document.getElementById('word-input');
+  const word = inp.value.trim().toUpperCase();
+  inp.value = '';
+  if (!word || word.length < 2) {
+    document.getElementById('word-msg').textContent = 'Word must be at least 2 letters!';
+    return;
+  }
+  if (wordHistory.map(e=>e.word).includes(word)) {
+    document.getElementById('word-msg').textContent = `"${word}" already used!`;
+    return;
+  }
+  if (wordLastLetter && word[0] !== wordLastLetter) {
+    document.getElementById('word-msg').textContent = `Must start with "${wordLastLetter}"!`;
+    return;
+  }
+  clearInterval(wordTimerInterval);
+  wordLastLetter = word[word.length-1];
+  wordHistory.push({word, player: wordPlayer});
+  wordScores[wordPlayer]++;
+  document.getElementById(`word-s${wordPlayer+1}`).textContent = `P${wordPlayer+1}: ${wordScores[wordPlayer]}`;
+
+  const hist = document.getElementById('word-history');
+  const entry = document.createElement('div');
+  entry.className = 'word-entry';
+  entry.innerHTML = `<span class="by-p${wordPlayer+1}">P${wordPlayer+1}: ${word}</span><span style="color:#555">→ next starts with ${wordLastLetter}</span>`;
+  hist.prepend(entry);
+
+  document.getElementById('word-prompt').textContent = `Next word must start with: ${wordLastLetter}`;
+  document.getElementById('word-msg').textContent = '';
+  wordPlayer = 1 - wordPlayer;
+  wordUpdateTurn();
+  wordStartTimer();
+}
+
+function wordFail(reason) {
+  wordGameOver = true;
+  const loser = wordPlayer;
+  const winner = 1 - loser;
+  document.getElementById('word-msg').textContent = `⏰ P${loser+1} ${reason} — P${winner+1} WINS!`;
+  document.getElementById('word-timer').textContent = '💀';
+  document.getElementById('word-timer').className = 'word-timer';
+}
+
+function wordUpdateTurn() {
+  const t = document.getElementById('word-turn');
+  t.textContent = `P${wordPlayer+1}'s TURN`;
+  t.className = 'turn-indicator ' + (wordPlayer === 0 ? 'p1-turn' : 'p2-turn');
+  document.getElementById('word-input').focus();
+}
+
+function wordReset() { clearInterval(wordTimerInterval); wordInit(); }
+
+/* =========================================================
+   SNAKE DUEL
+   ========================================================= */
+const SZ = 20, COLS = 20, ROWS = 20;
+let snakeInterval, snakeState, snakeBestScores = [0,0], snakeCurrentPlayer = 0, snakeRoundScores = [0,0], snakeMatchRound = 1;
+
+function snakeInit() {
+  snakeBestScores = [0,0]; snakeCurrentPlayer = 0; snakeRoundScores = [0,0]; snakeMatchRound = 1;
+  document.getElementById('snake-s1').textContent = 'P1 Best: 0';
+  document.getElementById('snake-s2').textContent = 'P2 Best: 0';
+  document.getElementById('snake-whose').textContent = 'Round 1 — P1\'s Turn';
+  snakeSetupRound();
+  document.addEventListener('keydown', snakeKey);
+}
+
+function snakeSetupRound() {
+  stopSnake();
+  const p = snakeCurrentPlayer;
+  const msg = document.getElementById('snake-msg');
+  msg.textContent = `P${p+1}: Use Arrow Keys. Press ↑ to Start!`;
+  msg.style.color = p === 0 ? 'var(--p1)' : 'var(--p2)';
+  snakeState = {
+    snake: [{x:10, y:10},{x:9,y:10},{x:8,y:10}],
+    dir: {x:1, y:0}, nextDir: {x:1, y:0},
+    food: snakeRandomFood([{x:10,y:10},{x:9,y:10},{x:8,y:10}]),
+    score: 0, running: false, dead: false
+  };
+  snakeDraw();
+}
+
+function snakeRandomFood(snake) {
+  let f;
+  do { f = {x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS)}; }
+  while (snake.some(s => s.x===f.x && s.y===f.y));
+  return f;
+}
+
+function snakeKey(e) {
+  const s = snakeState;
+  if (!s) return;
+  const arrowMap = {ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0}};
+  if (!s.running && e.code === 'ArrowUp') {
+    s.running = true;
+    document.getElementById('snake-msg').textContent = '';
+    snakeInterval = setInterval(snakeTick, 150);
+    return;
+  }
+  if (arrowMap[e.code]) {
+    const nd = arrowMap[e.code];
+    if (nd.x !== -s.dir.x || nd.y !== -s.dir.y) s.nextDir = nd;
+    e.preventDefault();
+  }
+}
+
+function stopSnake() {
+  clearInterval(snakeInterval); snakeInterval = null;
+  document.removeEventListener('keydown', snakeKey);
+}
+
+function snakeTick() {
+  const s = snakeState;
+  s.dir = s.nextDir;
+  const head = {x: s.snake[0].x + s.dir.x, y: s.snake[0].y + s.dir.y};
+
+  if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS || s.snake.some(seg => seg.x===head.x && seg.y===head.y)) {
+    clearInterval(snakeInterval);
+    s.dead = true;
+    if (s.score > snakeBestScores[snakeCurrentPlayer]) snakeBestScores[snakeCurrentPlayer] = s.score;
+    snakeRoundScores[snakeCurrentPlayer] = s.score;
+    snakeDraw();
+    snakeEndRound();
+    return;
+  }
+
+  s.snake.unshift(head);
+  if (head.x === s.food.x && head.y === s.food.y) {
+    s.score++;
+    s.food = snakeRandomFood(s.snake);
+  } else {
+    s.snake.pop();
+  }
+  snakeDraw();
+}
+
+function snakeEndRound() {
+  const p = snakeCurrentPlayer;
+  document.getElementById(`snake-s${p+1}`).textContent = `P${p+1} Best: ${snakeBestScores[p]}`;
+  if (snakeMatchRound < 2) {
+    snakeCurrentPlayer = 1 - snakeCurrentPlayer;
+    snakeMatchRound++;
+    document.getElementById('snake-whose').textContent = `Round ${snakeMatchRound} — P${snakeCurrentPlayer+1}'s Turn`;
+    document.getElementById('snake-msg').textContent = `P${p+1} scored ${snakeRoundScores[p]}! P${snakeCurrentPlayer+1}'s turn — Press ↑ to Start!`;
+    document.getElementById('snake-msg').style.color = snakeCurrentPlayer === 0 ? 'var(--p1)' : 'var(--p2)';
+    setTimeout(() => { snakeSetupRound(); document.addEventListener('keydown', snakeKey); }, 1500);
+  } else {
+    const [s1, s2] = snakeRoundScores;
+    const winner = s1 > s2 ? 'Player 1' : s2 > s1 ? 'Player 2' : null;
+    const msg = winner ? `🏆 ${winner} WINS! (${s1} vs ${s2})` : `🤝 DRAW! (${s1} vs ${s2})`;
+    document.getElementById('snake-msg').textContent = msg;
+    document.getElementById('snake-msg').style.color = 'var(--gold)';
+    document.getElementById('snake-whose').textContent = 'Match Over';
+  }
+}
+
+function snakeDraw() {
+  const canvas = document.getElementById('snake-canvas');
+  const ctx = canvas.getContext('2d');
+  const s = snakeState;
+  const p = snakeCurrentPlayer;
+
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0,0,COLS*SZ,ROWS*SZ);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= COLS; x++) { ctx.beginPath(); ctx.moveTo(x*SZ,0); ctx.lineTo(x*SZ,ROWS*SZ); ctx.stroke(); }
+  for (let y = 0; y <= ROWS; y++) { ctx.beginPath(); ctx.moveTo(0,y*SZ); ctx.lineTo(COLS*SZ,y*SZ); ctx.stroke(); }
+
+  if (!s) return;
+
+  const pColor = p === 0 ? '#ff3c3c' : '#00e5ff';
+  const pGlow = p === 0 ? 'var(--glow1)' : 'var(--glow2)';
+
+  // Snake
+  s.snake.forEach((seg, i) => {
+    const alpha = 1 - (i / s.snake.length) * 0.6;
+    ctx.fillStyle = i === 0 ? pColor : `rgba(${p===0?'255,60,60':'0,229,255'},${alpha})`;
+    ctx.shadowColor = pColor;
+    ctx.shadowBlur = i === 0 ? 16 : 6;
+    ctx.fillRect(seg.x*SZ+1, seg.y*SZ+1, SZ-2, SZ-2);
+  });
+
+  // Food
+  ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 14;
+  ctx.fillStyle = '#ffd700';
+  ctx.beginPath();
+  ctx.arc(s.food.x*SZ+SZ/2, s.food.y*SZ+SZ/2, SZ/2-2, 0, Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Score on canvas
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.font = '14px "Space Mono"';
+  ctx.textAlign = 'left';
+  ctx.fillText(`Score: ${s.score}`, 8, 20);
+}
+
+function snakeReset() {
+  stopSnake();
+  snakeInit();
+}
+
+/* =========================================================
+   INITIAL DRAW
+   ========================================================= */
+window.addEventListener('load', () => {
+  pongState = {p1y:PH/2-PAD_H/2, p2y:PH/2-PAD_H/2, bx:PW/2, by:PH/2, vx:4, vy:3, s1:0, s2:0, keys:{}};
+  pongDraw();
+  snakeState = {snake:[{x:10,y:10},{x:9,y:10},{x:8,y:10}], dir:{x:1,y:0}, nextDir:{x:1,y:0}, food:{x:5,y:5}, score:0, running:false, dead:false};
+  snakeDraw();
+});
+</script>
+</body>
+</html>
